@@ -1,26 +1,7 @@
-#include <stdlib.h>
-#include <unistd.h>
-#include <stdio.h>
-#include <fcntl.h>
+#include "functions.h"
 
 int NODE = 0;
 char SYNC = 's';
-
-typedef struct block {
-    char*  bid;
-    struct block* next;
-} st_block;
-
-typedef struct node {
-    int nid;
-    struct block* first;
-    struct node* next;
-} st_node;
-
-typedef struct t_char_string {
-    int size;
-    char** array;
-} char_string;
 
 int main() {
     st_node* blockchain = NULL;
@@ -78,7 +59,6 @@ int execute_command(char_string* command, st_node** blockchain) {
     if (compare_string(command->array[0], "add")) {
         return command_add(command, blockchain);
     }
-    /*en preparation*/
     if (compare_string(command->array[0], "rm")) {
         return command_rm(command, blockchain);
     }
@@ -114,15 +94,9 @@ void return_code(int code) {
         printf("nok: command not found.\n");
 }
 
-
-
-
-
 /*
 FUNCTIONS
 */
-
-
 
 int compare_string(char* string1, char* string2) {
     if(count_string(string1) != count_string(string2))

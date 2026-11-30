@@ -1,3 +1,5 @@
+#include "functions.h"
+
 /*
 COMMAND ADD
 */
@@ -31,11 +33,17 @@ int add_block(char_string* command, st_node** blockchain) {
             return 6;
         if (!found_node(blockchain, value_nid))
             return 4;
+        if (found_block(blockchain, value_nid, value_bid))
+            return 3;
+    }
+    for (int i = 3; i < command->size; i++) {
+        int value_nid = 0;
+        if (calc_nid(command->array[i], &value_nid))
+            return 6;
         if (!found_block(blockchain, value_nid, value_bid)) {
             if (fill_block(blockchain, value_nid, value_bid))
                 return 1;
-        } else 
-            return 3;
+        }
     }
     return 0;
 }
@@ -68,7 +76,7 @@ int command_rm(char_string* command, st_node** blockchain) {
     if (compare_string(command->array[1], "node"))
         return rm_node(command, blockchain);
     if (compare_string(command->array[1], "block") && command->size >= 4)
-        return rm_block(/*preparation*/);
+        return rm_block(command, blockchain);
     return 6;
 }
 
@@ -76,13 +84,52 @@ int rm_node(char_string* command, st_node** blockchain) {
     int value_nid;
     if (compare_string(command->array[2], "*") && command->size == 3)
         return rm_all_node(blockchain);
-    for (int i = 3; i < command->size; i++) {
+    for (int i = 2; i < command->size; i++) {
+        if (calc_nid(command->array[i], &value_nid))
+            return 6;
+        if (!found_node(blockchain, value_nid))
+            return 4;
+    }
+    for (int i = 2; i < command->size; i++) {
         if (calc_nid(command->array[i], &value_nid))
             return 6;
         if (found_node(blockchain, value_nid))
             sup_nodes(value_nid, blockchain);
-        else 
+    }
+    return 0;
+}
+
+int rm_block(char_string* command, st_node** blockchain) {
+    int value_nid;
+    for (int i = 3; i < command->size; i++) {
+        if (calc_nid(command->array[i], &value_nid))
+            return 6;
+        if (!found_node(blockchain, value_nid))
             return 4;
+        if (!found_block(blockchain, value_nid, command->array[2]))
+            return 5;
+    }
+    for (int i = 3; i < command->size; i++) {
+        if (calc_nid(command->array[i], &value_nid))
+            return 6;
+        if (found_block(blockchain, value_nid, command->array[2])) {
+            st_node* node = *blockchain;
+            while (node->nid != value_nid)
+                node = node->next;
+            st_block* block = node->first;
+            st_block* previous = NULL;
+            while (!compare_string(block->bid, command->array[2])) {
+                previous = block;
+                block = block->next;
+            }
+            if (previous == NULL)
+                node->first = block->next;
+            else
+                previous->next = block->next;
+
+            free(block->bid);
+            free(block);
+        }
     }
     return 0;
 }
@@ -185,7 +232,7 @@ int found_all_block(st_node** blockchain, st_node** temporary) {
 int sync_node(st_node** blockchain, st_node** temporary) {
     st_node* node = *blockchain;
     while (node != NULL) {
-        st_block* temp_block = temporary->first;
+        st_block* temp_block = (*temporary)->first;
         while (temp_block != NULL) {
             if (fill_block(blockchain, node->nid, temp_block->bid))
                 return 1;
@@ -209,10 +256,11 @@ int command_ls(char_string* command, st_node** blockchain) {
     }
     return 6;
 }
+
 int display(int option, st_node** blockchain) {
     st_node* node = *blockchain;
     while (node != NULL) {
-        printf("%d\n", node->nid);
+        printf("%d", node->nid);
         if (option) {
             printf(":");
             st_block* block = node->first;
@@ -220,8 +268,8 @@ int display(int option, st_node** blockchain) {
                 printf(" %s", block->bid);
                 block = block->next;
             }
-            printf("\n");
         }
+        printf("\n");
         node = node->next;
     }
     return 0;
@@ -254,10 +302,10 @@ int found_node(st_node** blockchain, int value_nid) {
 
 int found_block(st_node** blockchain, int value_nid, char* value_bid) {
     st_node* node = *blockchain;
+    while (node != NULL && node->nid != value_nid)
+        node = node->next;
     if (node == NULL)
         return 0;
-    while (node->nid != value_nid)
-        node = node->next;
     st_block* block = node->first;
     while (block != NULL) {
         if (compare_string(block->bid, value_bid))
@@ -287,23 +335,16 @@ int fill_node(st_node** blockchain, int value_nid) {
 }
 
 int fill_block(st_node** blockchain, int value_nid, char* value_bid) {
-    st_block* new_block = malloc(sizeof(st_block));
-    if (new_block == NULL) {
-        return 1;
-    }
-    new_block->bid = malloc(sizeof(char) * (count_string(value_bid) + 1));
-    if (new_block->bid == NULL) {
-        free(new_block);
-        return 1;
-    }
-    fill_bid(value_bid, new_block->bid);
-    new_block->next = NULL;
-
     st_node* node = *blockchain;
     if (node == NULL)
         return 1;
     while (node->nid != value_nid)
         node = node->next;
+
+    st_block* new_block;
+    if (creation_block(&new_block, value_bid))
+        return 1;
+    
     if (node->first == NULL) {
         node->first = new_block;
         return 0;
@@ -312,6 +353,21 @@ int fill_block(st_node** blockchain, int value_nid, char* value_bid) {
     while (block->next != NULL)
         block = block->next;
     block->next = new_block;
+    return 0;
+}
+
+int creation_block(st_block** new_block, char* value_bid) {
+    *new_block = malloc(sizeof(st_block));
+    if (*new_block == NULL) {
+        return 1;
+    }
+    (*new_block)->bid = malloc(sizeof(char) * (count_string(value_bid) + 1));
+    if ((*new_block)->bid == NULL) {
+        free(*new_block);
+        return 1;
+    }
+    fill_bid(value_bid, (*new_block)->bid);
+    (*new_block)->next = NULL;
     return 0;
 }
 
